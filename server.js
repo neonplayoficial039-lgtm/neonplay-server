@@ -16,6 +16,37 @@ const transporter = nodemailer.createTransport({
 
 let codigos = {};
 let pedidos = [];
+let usuarios = [];
+
+// 👥 Guarda a todo el que se registre o entre, sin repetir
+function guardarUsuario(email) {
+  email = (email || '').trim().toLowerCase();
+  if (!email.includes('@')) return;
+  let existe = usuarios.find(u => u.email === email);
+  if (existe) {
+    existe.ultimaVez = new Date().toLocaleString('es-CU');
+    existe.veces = (existe.veces || 1) + 1;
+  } else {
+    usuarios.unshift({
+      email: email,
+      fecha: new Date().toLocaleString('es-CU'),
+      ultimaVez: new Date().toLocaleString('es-CU'),
+      veces: 1
+    });
+  }
+}
+
+// 📝 La web avisa cuando alguien entra o se registra
+app.post('/api/registrar-usuario', (req, res) => {
+  guardarUsuario(req.body.email);
+  res.json({ok:true});
+});
+
+// 🔐 Solo tú ves todos los registrados
+app.get('/api/usuarios', (req, res) => {
+  if (req.query.clave !== ADMIN_CLAVE) return res.status(401).json({error:'Clave incorrecta'});
+  res.json(usuarios);
+});
 
 app.post('/api/enviar-codigo', async (req, res) => {
   try {
@@ -41,6 +72,7 @@ app.post('/api/verificar-codigo', (req, res) => {
   if (Date.now() > guardado.vence) return res.status(400).json({error:'Código vencido, pide otro'});
   if (codigo !== guardado.codigo) return res.status(400).json({error:'Código incorrecto'});
   delete codigos[email];
+  guardarUsuario(email);
   res.json({ok:true});
 });
 
@@ -48,6 +80,7 @@ app.post('/api/verificar-codigo', (req, res) => {
 app.post('/api/nuevo-pedido', (req, res) => {
   let p = req.body || {};
   if (!p.id || !p.pack) return res.status(400).json({error:'Faltan datos'});
+  guardarUsuario(p.email);
   let pedido = {
     num: Date.now(),
     pack: p.pack, joy: p.joy, total: p.total, cup: p.cup || '',
