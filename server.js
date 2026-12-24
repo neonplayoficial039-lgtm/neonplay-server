@@ -7,6 +7,7 @@ app.use(express.json());
 
 const JOYSTICK_URL = "https://joyst1ckshop.com/api/v1";
 const API_KEY = process.env.JOYSTICK_API_KEY;
+const ADMIN_CLAVE = process.env.ADMIN_CLAVE || "neonplay2026";
 
 const transporter = nodemailer.createTransport({
   service: 'gmail',
@@ -14,6 +15,7 @@ const transporter = nodemailer.createTransport({
 });
 
 let codigos = {};
+let pedidos = [];
 
 app.post('/api/enviar-codigo', async (req, res) => {
   try {
@@ -39,6 +41,55 @@ app.post('/api/verificar-codigo', (req, res) => {
   if (Date.now() > guardado.vence) return res.status(400).json({error:'Código vencido, pide otro'});
   if (codigo !== guardado.codigo) return res.status(400).json({error:'Código incorrecto'});
   delete codigos[email];
+  res.json({ok:true});
+});
+
+// 📥 El cliente crea un pedido y se guarda aquí
+app.post('/api/nuevo-pedido', (req, res) => {
+  let p = req.body || {};
+  if (!p.id || !p.pack) return res.status(400).json({error:'Faltan datos'});
+  let pedido = {
+    num: Date.now(),
+    pack: p.pack, joy: p.joy, total: p.total, cup: p.cup || '',
+    id: p.id, pago: p.pago, desde: p.desde || '', email: p.email || '',
+    fecha: new Date().toLocaleString('es-CU'),
+    estado: 'pendiente'
+  };
+  pedidos.unshift(pedido);
+  res.json({ok:true, num: pedido.num});
+});
+
+// 🔐 Solo tú ves todos los pedidos
+app.get('/api/pedidos', (req, res) => {
+  if (req.query.clave !== ADMIN_CLAVE) return res.status(401).json({error:'Clave incorrecta'});
+  res.json(pedidos);
+});
+
+// ✅ Tú aceptas y se envía por Joystick
+app.post('/api/aceptar-pedido', async (req, res) => {
+  try {
+    if (req.body.clave !== ADMIN_CLAVE) return res.status(401).json({error:'Clave incorrecta'});
+    let pedido = pedidos.find(p => p.num === req.body.num);
+    if (!pedido) return res.status(404).json({error:'Pedido no encontrado'});
+    if (pedido.estado === 'enviado') return res.status(400).json({error:'Ya fue enviado'});
+    let r = await fetch(JOYSTICK_URL + "/pedido", {
+      method: "POST",
+      headers: { "Authorization": "Bearer " + API_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify({ juego:'Free Fire', paquete: pedido.joy, id_jugador: pedido.id })
+    });
+    let data = await r.json();
+    if (!r.ok) return res.status(r.status).json(data);
+    pedido.estado = 'enviado';
+    res.json({ok:true, data});
+  } catch(e){ res.status(500).json({error:e.message}); }
+});
+
+// ❌ Rechazar un pedido
+app.post('/api/rechazar-pedido', (req, res) => {
+  if (req.body.clave !== ADMIN_CLAVE) return res.status(401).json({error:'Clave incorrecta'});
+  let pedido = pedidos.find(p => p.num === req.body.num);
+  if (!pedido) return res.status(404).json({error:'Pedido no encontrado'});
+  pedido.estado = 'rechazado';
   res.json({ok:true});
 });
 
