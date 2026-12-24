@@ -18,6 +18,16 @@ let codigos = {};
 let pedidos = [];
 let usuarios = [];
 
+// 📧 Te avisa a tu correo, esto NO se borra nunca
+function avisarAdmin(asunto, texto) {
+  transporter.sendMail({
+    from: 'NEONPLAY ⚡ <' + process.env.EMAIL_USER + '>',
+    to: process.env.EMAIL_USER,
+    subject: asunto,
+    text: texto
+  }).catch(e => console.log('Error avisando:', e.message));
+}
+
 // 👥 Guarda a todo el que se registre o entre, sin repetir
 function guardarUsuario(email) {
   email = (email || '').trim().toLowerCase();
@@ -33,6 +43,12 @@ function guardarUsuario(email) {
       ultimaVez: new Date().toLocaleString('es-CU'),
       veces: 1
     });
+    avisarAdmin(
+      '👥 Nuevo cliente NEONPLAY: ' + email,
+      'Se registró un cliente nuevo en tu web 🎉\n\n📧 Correo: ' + email +
+      '\n📅 Fecha: ' + new Date().toLocaleString('es-CU') +
+      '\n\nEste correo es tu respaldo, no se borra aunque el servidor se duerma.'
+    );
   }
 }
 
@@ -89,6 +105,17 @@ app.post('/api/nuevo-pedido', (req, res) => {
     estado: 'pendiente'
   };
   pedidos.unshift(pedido);
+  avisarAdmin(
+    '📦 Nuevo pedido NEONPLAY: ' + pedido.pack,
+    'Llegó un pedido nuevo 🔥\n\n📦 Paquete: ' + pedido.pack +
+    '\n👤 ID Free Fire: ' + pedido.id +
+    '\n💰 Total: $' + pedido.total + ' (' + pedido.cup + ')' +
+    '\n💳 Pago: ' + pedido.pago +
+    '\n📱 Desde: ' + pedido.desde +
+    '\n📧 Correo: ' + pedido.email +
+    '\n📅 Fecha: ' + pedido.fecha +
+    '\n\nEntra a tu Panel Admin para aceptarlo.'
+  );
   res.json({ok:true, num: pedido.num});
 });
 
